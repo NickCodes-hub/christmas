@@ -1,0 +1,162 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light up Christmas</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Berkshire+Swash&family=Nunito:wght@600;800&display=swap">
+<style>
+:root{--sky:#0a1030;--snow:#f4f8ff;--gold:#ffd36b;--red:#d92d3a;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--sky);color:var(--snow);font-family:Nunito,system-ui,sans-serif;overflow:hidden}
+#stage{position:relative;height:100%;min-height:420px}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation;cursor:pointer;display:block}
+header{position:absolute;top:18px;left:0;right:0;text-align:center;pointer-events:none;padding-inline:16px}
+h1{font:400 clamp(2rem,8vw,3.6rem)/1.1 "Berkshire Swash",cursive;margin:0;color:var(--gold);text-shadow:0 0 24px #ffb83088}
+p{margin:6px 0 0;font-weight:600;text-shadow:0 1px 6px #000}
+button{font:800 1rem Nunito,system-ui,sans-serif;border:0;border-radius:99px;padding:12px 22px;background:var(--red);color:#fff;cursor:pointer;box-shadow:0 4px 18px #0007}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+#music{position:absolute;right:16px;bottom:14px;background:#0a1030cc;border:1px solid #ffffff55;padding:9px 16px}
+#end{position:absolute;left:0;right:0;top:27%;text-align:center;padding-inline:16px}
+#end h2{font:400 clamp(2.4rem,11vw,5rem)/1.1 "Berkshire Swash",cursive;margin:0 0 8px;text-shadow:0 0 30px var(--red),0 2px 8px #000}
+#end p{margin-bottom:16px;font-size:1.1rem}
+</style>
+<div id="stage">
+<canvas id="c" aria-label="Snowy village. Tap or press space to drop a present."></canvas>
+<header><h1>Light up Christmas</h1><p id="hint">Tap to drop presents from Santa's sleigh 🎁</p></header>
+<div id="end" hidden><h2>Merry Christmas!</h2><p>You lit up the whole village ✨<br>With love, from Nicholas</p><button id="again">Play again</button></div>
+<button id="music" aria-pressed="false">🔔 Play music</button>
+</div>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d'),$=id=>document.getElementById(id);
+let W,H,S,houses=[],gifts=[],sparks=[],flakes=[],stars=[],t=0,last,won=false,cool=0;
+const santa={x:-200,y:0};
+const R=(a,b)=>a+Math.random()*(b-a);
+const ground=()=>H-70;
+function layout(){
+  const lit=houses.map(h=>h.lit);
+  W=cv.clientWidth;H=cv.clientHeight;const d=Math.min(devicePixelRatio||1,2);
+  cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);
+  S=Math.max(.75,Math.min(1.2,W/800));
+  const side=W<600?2:3,half=W/2-Math.max(44,70*S),cols=['#b23a48','#2f6f73','#7a4e9c','#c0712f','#3b5ba9','#3f7d4a'];
+  houses=[];
+  for(let i=0;i<side*2;i++){
+    const k=i%side,left=i<side,slot=half/side,w=Math.min(110,slot*.82);
+    const x=(left?0:W-half)+slot*(k+.5);
+    houses.push({x,w,h:w*R(.65,.95),c:cols[i],lit:lit[i]||false,y:ground()+(k%2)*8});
+  }
+  flakes=Array.from({length:Math.min(220,W*H/4500)},()=>({x:R(0,W),y:R(0,H),r:R(.6,2.8),p:R(0,6)}));
+  stars=Array.from({length:90},()=>({x:R(0,W),y:R(0,H*.6),p:R(0,6)}));
+}
+function circle(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function poly(c,...p){g.fillStyle=c;g.beginPath();g.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.fill()}
+function box(x,y,w,h,c){g.fillStyle=c;g.fillRect(x,y,w,h)}
+function sky(){
+  const s=g.createLinearGradient(0,0,0,H);s.addColorStop(0,'#060a22');s.addColorStop(1,'#2a3d7c');box(0,0,W,H,s);
+  for(const q of stars){g.globalAlpha=.5+.5*Math.sin(t*2+q.p);box(q.x,q.y,1.6,1.6,'#fff')}
+  g.globalAlpha=.1;g.lineWidth=38;
+  ['#4dffb4','#56c8ff','#b57bff'].forEach((c,i)=>{g.strokeStyle=c;g.beginPath();for(let x=0;x<=W+30;x+=30)g.lineTo(x,H*.24+i*34+Math.sin(x/130+t*.5+i)*28);g.stroke()});
+  g.globalAlpha=1;
+  g.shadowColor='#fff3c4';g.shadowBlur=40;circle(W*.84,Math.max(150,H*.2),28*S+6,'#fff3c4');g.shadowBlur=0;
+}
+function hills(){
+  [['#31488a',150,0],['#5670b0',105,2]].forEach(([c,up,o])=>{g.fillStyle=c;g.beginPath();g.moveTo(0,H);for(let x=0;x<=W+20;x+=20)g.lineTo(x,H-up+Math.sin(x/170+o)*28);g.lineTo(W,H);g.fill()});
+  box(0,ground(),W,H-ground(),'#e8efff');
+}
+function house(q){
+  const x=q.x-q.w/2,top=q.y-q.h;
+  box(q.x+q.w*.18,top-q.w*.42,q.w*.13,q.w*.35,'#5a2f2a');
+  box(x,top,q.w,q.h,q.c);
+  poly('#2b2140',x-8,top,q.x,top-q.w*.5,x+q.w+8,top);
+  poly('#f4f8ff',x-8,top,q.x,top-q.w*.5,x+q.w+8,top,x+q.w-4,top-2,q.x,top-q.w*.38,x+4,top-2);
+  if(q.lit){g.shadowColor='#ffc14d';g.shadowBlur=22}
+  const win=q.lit?'#ffd36b':'#161c3a',s=q.w*.24;
+  box(x+q.w*.12,top+q.h*.18,s,s,win);box(x+q.w*.64,top+q.h*.18,s,s,win);
+  g.shadowBlur=0;
+  box(q.x-q.w*.12,q.y-q.h*.38,q.w*.24,q.h*.38,'#3a2418');
+  if(q.lit){
+    ['#ff5a5a','#5affa0','#ffe25a','#5ac8ff'].forEach((c,i,a)=>{for(let j=0;j<2;j++)circle(x+q.w*(i+j*4+.5)/8,top+3+Math.sin(i+j)*2,2.6,Math.sin(t*5+i+j)>-.3?c:'#444')});
+    for(let i=0;i<3;i++){const k=(t*.4+i/3)%1;g.globalAlpha=(1-k)*.5;circle(q.x+q.w*.245+Math.sin(k*5)*6,top-q.w*.42-k*45,4+k*8,'#fff');g.globalAlpha=1}
+  }
+}
+function tree(){
+  const n=houses.filter(h=>h.lit).length,x=W/2,b=ground()+14,u=Math.max(.75,S);
+  box(x-7*u,b-22*u,14*u,22*u,'#5a3a22');
+  for(let i=0;i<4;i++){const y=b-18*u-i*34*u,w=(58-i*11)*u;poly(i%2?'#17704a':'#126040',x-w,y,x,y-58*u,x+w,y);
+    for(let j=0;j<5;j++){const on=(i*5+j)<n/houses.length*20;circle(x+(j-2)*w*.34,y-7*u-(j%2)*9*u,3.2*u,on?['#ff5a5a','#ffe25a','#5ac8ff'][(i+j+(t*2|0))%3]:'#0b3a27')}}
+  const sy=b-18*u-102*u-60*u;
+  if(won){g.shadowColor='#ffd36b';g.shadowBlur=30}
+  g.fillStyle=won?'#ffd36b':'#8d8a70';g.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=(i%2?5:13)*u;g.lineTo(x+Math.cos(a)*r,sy+Math.sin(a)*r)}g.fill();g.shadowBlur=0;
+}
+function sleigh(){
+  g.save();g.translate(santa.x,santa.y);g.scale(S,S);
+  g.strokeStyle='#caa46a';g.lineWidth=1.5;g.beginPath();g.moveTo(10,0);g.lineTo(150,-4);g.stroke();
+  for(let i=0;i<2;i++){const x=70+i*55,b=Math.sin(t*9+i*2)*4,l=Math.sin(t*12+i*2)*7;
+    g.strokeStyle='#8a5a34';g.lineWidth=4;g.beginPath();
+    [[-12,l],[-6,-l],[8,l],[14,-l]].forEach(([a,d])=>{g.moveTo(x+a,b+4);g.lineTo(x+a+d,b+22)});g.stroke();
+    g.fillStyle='#a06a3c';g.beginPath();g.ellipse(x,b,18,9,0,0,7);g.fill();circle(x+20,b-12,7,'#a06a3c');
+    g.strokeStyle='#e8d3a8';g.lineWidth=2;g.beginPath();g.moveTo(x+18,b-17);g.lineTo(x+13,b-30);g.lineTo(x+7,b-32);g.moveTo(x+14,b-26);g.lineTo(x+20,b-33);g.stroke();
+    if(i){g.shadowColor='#f33';g.shadowBlur=14;circle(x+27,b-11,3.5,'#ff3b3b');g.shadowBlur=0}}
+  circle(-26,-18,14,'#8b5a2b');
+  circle(-2,-18,13,'#d92d3a');circle(2,-34,8,'#f2c9a0');circle(5,-29,7,'#fff');
+  poly('#d92d3a',-6,-39,10,-39,-12,-54);circle(-13,-54,4,'#fff');box(-7,-41,18,4,'#fff');
+  poly('#b0202c',-44,-16,-34,8,18,8,32,-14,16,-10,8,-16,-20,-10);
+  g.strokeStyle='#ffd36b';g.lineWidth=3;g.beginPath();g.moveTo(-40,17);g.lineTo(24,17);g.quadraticCurveTo(40,15,36,2);g.moveTo(-24,8);g.lineTo(-24,17);g.moveTo(12,8);g.lineTo(12,17);g.stroke();
+  g.restore();
+}
+function burst(x,y,n,sp){const c=['#ffd36b','#ff5a6e','#5affc0','#6cc8ff','#fff'][R(0,5)|0];for(let i=0;i<n;i++){const a=R(0,7),v=R(.3,1)*sp;sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1,c})}}
+function drop(){
+  if(won||cool>0||santa.x<0||santa.x>W)return;
+  cool=.22;
+  const x=santa.x-20*S,y=santa.y+10;
+  // aim assist: nearest dark house a bit ahead of the sleigh
+  const q=houses.filter(h=>!h.lit&&Math.abs(h.x-x-30)<Math.max(70,W*.11)).sort((a,b)=>Math.abs(a.x-x-30)-Math.abs(b.x-x-30))[0];
+  gifts.push({x,y,vx:60,vy:20,q,r:0});note(880,0,.12,.08);
+}
+function frame(now){
+  const dt=Math.min(.033,(now-(last||now))/1000);last=now;t+=dt;cool-=dt;
+  santa.x+=Math.max(110,Math.min(190,W*.17))*dt;if(santa.x>W+70*S)santa.x=-180*S;
+  santa.y=Math.max(175,H*.34)+Math.sin(t*2)*16;
+  sky();hills();tree();houses.forEach(house);sleigh();
+  gifts=gifts.filter(p=>{
+    p.vy+=520*dt;p.y+=p.vy*dt;p.r+=dt*3;
+    if(p.q)p.x+=(p.q.x-p.x)*Math.min(1,dt*5);else p.x+=p.vx*dt;
+    g.save();g.translate(p.x,p.y);g.rotate(p.r);box(-9,-9,18,18,'#d92d3a');box(-2,-9,4,18,'#ffd36b');box(-9,-2,18,4,'#ffd36b');g.restore();
+    const hit=houses.find(h=>!h.lit&&Math.abs(h.x-p.x)<h.w/2+6&&p.y>h.y-h.h-h.w*.3);
+    if(hit){hit.lit=true;burst(hit.x,hit.y-hit.h,40,150);[523,659,784,1047].forEach((f,i)=>note(f,i*.07,.25,.1));check();return false}
+    if(p.y>ground()+20){burst(p.x,ground()+15,12,60);return false}
+    return true;
+  });
+  if(won&&Math.random()<dt*2.5)burst(R(W*.1,W*.9),R(H*.1,H*.5),60,190);
+  sparks=sparks.filter(s=>{s.l-=dt*.8;s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=60*dt;g.globalAlpha=Math.max(0,s.l);circle(s.x,s.y,2.4,s.c);g.globalAlpha=1;return s.l>0});
+  for(const f of flakes){f.y+=(12+f.r*14)*dt;f.x+=Math.sin(t+f.p)*f.r*.15;if(f.y>H){f.y=-4;f.x=R(0,W)}g.globalAlpha=.85;circle(f.x,f.y,f.r,'#fff')}
+  g.globalAlpha=1;
+  requestAnimationFrame(frame);
+}
+function check(){
+  const n=houses.filter(h=>h.lit).length;
+  $('hint').textContent=n+' of '+houses.length+' homes lit';
+  if(n===houses.length){won=true;$('end').hidden=false;$('hint').textContent='Every home is glowing'}
+}
+// Jingle Bells (1857), synthesised
+let ac,timer,on=false;
+function note(f,when,len,vol){
+  if(!ac||!on)return;const s=ac.currentTime+when,o=ac.createOscillator(),v=ac.createGain();
+  o.type='triangle';o.frequency.value=f;v.gain.setValueAtTime(vol,s);v.gain.exponentialRampToValueAtTime(.001,s+len);
+  o.connect(v).connect(ac.destination);o.start(s);o.stop(s+len);
+}
+function song(){
+  const E=659,G=784,C=523,D=587,F=698;
+  const m=[[E,1],[E,1],[E,2],[E,1],[E,1],[E,2],[E,1],[G,1],[C,1.5],[D,.5],[E,4],[F,1],[F,1],[F,1.5],[F,.5],[F,1],[E,1],[E,1],[E,.5],[E,.5],[G,1],[G,1],[F,1],[D,1],[C,4]];
+  let at=0;for(const[f,b]of m){note(f,at,b*.22+.1,.07);at+=b*.22}
+  timer=setTimeout(song,at*1000+900);
+}
+$('music').onclick=e=>{
+  on=!on;e.target.textContent=on?'🔕 Stop music':'🔔 Play music';e.target.setAttribute('aria-pressed',on);
+  clearTimeout(timer);
+  if(on){ac=new(window.AudioContext||window.webkitAudioContext)();song()}else if(ac){ac.close();ac=null}
+};
+cv.addEventListener('pointerdown',drop);
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();drop()}});
+$('again').onclick=()=>{houses.forEach(h=>h.lit=false);won=false;$('end').hidden=true;$('hint').textContent="Tap to drop presents from Santa's sleigh 🎁"};
+addEventListener('resize',layout);
+layout();santa.x=W*.15;requestAnimationFrame(frame);
+</script>
